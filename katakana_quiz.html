@@ -1,0 +1,347 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>カタカナ英語クイズ</title>
+  <style>
+    body { font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif; background: #f4f7f6; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+    .card { background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 520px; box-sizing: border-box; text-align: center; }    h1 { font-size: 22px; color: #333; margin-top: 0; }
+    .form-group { margin-bottom: 20px; text-align: left; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
+    select, input[type="number"], input[type="text"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; background: #007bff; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; font-weight: bold; transition: background 0.2s; margin-top: 8px; }    button:hover { background: #0056b3; }
+    button.retry-btn { background: #e67e22; }
+    button.retry-btn:hover { background: #ca6f1e; }
+    button.secondary-btn { background: #6c757d; }
+    button.secondary-btn:hover { background: #545b62; }
+    .sentence { font-size: 18px; margin: 20px 0; color: #222; text-align: left; line-height: 1.9; background: #f8f9fa; padding: 15px; border-radius: 6px; border-left: 4px solid #007bff; }    .highlight { font-weight: bold; color: #d9534f; background: #ffe6e6; padding: 2px 6px; border-radius: 4px; }
+    .quiz-img { max-width: 100%; max-height: 220px; border-radius: 6px; margin-bottom: 14px; border: 1px solid #e0e0e0; }
+    ruby rt { font-size: 0.6em; color: #555; }
+    .accuracy-text { font-size: 24px; font-weight: bold; color: #007bff; margin: 10px 0; }
+    .eval-message { font-size: 16px; font-weight: bold; margin-top: 10px; color: #333; }    .result-message { font-size: 18px; font-weight: bold; margin: 15px 0; }
+    .correct { color: #28a745; }
+    .incorrect { color: #dc3545; }
+    .correct-ans { font-size: 14px; color: #666; margin-top: 5px; }
+    .progress { font-size: 14px; color: #777; margin-bottom: 10px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>  <div class="card">
+    <div id="setup-screen">
+      <h1>カタカナ英語クイズ</h1>
+      <div class="form-group">
+        <label for="level-select">難易度:</label>
+        <select id="level-select" onchange="updateMaxCount()"></select>
+      </div>
+      <div class="form-group">
+        <label for="count-input">問題数 (上限: <span id="max-count">-</span>問):</label>
+        <input type="number" id="count-input" min="1" value="5">
+      </div>
+      <button onclick="startQuiz()">クイズを開始する</button>
+    </div>    <div id="quiz-screen" class="hidden">
+      <div class="progress" id="quiz-progress"></div>
+      <div id="quiz-image-area"></div>
+      <div class="sentence" id="quiz-sentence"></div>
+      <div class="form-group">
+        <input type="text" id="user-answer" placeholder="カタカナで入力してください" autocomplete="off">
+      </div>
+      <button id="submit-btn" onclick="checkAnswer()">回答する</button>
+      <div id="feedback-area"></div>
+    </div>    <div id="result-screen" class="hidden">
+      <h1>結果発表</h1>
+      <div class="sentence" id="score-display" style="text-align: center;"></div>
+      <button id="retry-wrong-btn" class="retry-btn hidden" onclick="retryWrongQuestions()">間違えた問題だけもう一度 (<span id="wrong-count">0</span>問)</button>
+      <button class="secondary-btn" onclick="restart()">最初の画面に戻る</button>
+    </div>
+  </div>  <script>
+    const quizData = [
+  { sentence: "<ruby>暑<rt>あつ</rt></ruby>いとice creamが<ruby>食<rt>た</rt></ruby>べたくなります。", target: "ice cream", katakana: "アイスクリーム", level: "中級", image: "images/food/icecream4_chocomint.png" },
+  { sentence: "<ruby>何<rt>なに</rt></ruby>かいいideaはありますか。", target: "idea", katakana: "アイディア", level: "中級", image: "" },
+  { sentence: "<ruby>昨日<rt>きのう</rt></ruby>、<ruby>友<rt>とも</rt></ruby>だちとaction<ruby>映画<rt>えいが</rt></ruby>を<ruby>見<rt>み</rt></ruby>ました。", target: "action", katakana: "アクション", level: "初級", image: "" },
+  { sentence: "<ruby>何<rt>なに</rt></ruby>かadviceをください。", target: "advice", katakana: "アドバイス", level: "中級", image: "" },
+  { sentence: "スマホに<ruby>入<rt>い</rt></ruby>れるapplicationのことを「アプリ」といいます。", target: "application", katakana: "アプリケーション", level: "中級", image: "images/tool/smartphone_app.png" },
+  { sentence: "「ABC」はalphabetです。", target: "alphabet", katakana: "アルファベット", level: "上級", image: "images/character/paint_capital_a.png" },
+  { sentence: "<ruby>日本<rt>にほん</rt></ruby>に<ruby>対<rt>たい</rt></ruby>してどんなimageがありますか。", target: "image", katakana: "イメージ", level: "中級", image: "" },
+  { sentence: "<ruby>最近<rt>さいきん</rt></ruby>はinternetで<ruby>買<rt>か</rt></ruby>い<ruby>物<rt>もの</rt></ruby>をします。", target: "internet", katakana: "インターネット", level: "初級", image: "images/tool/internet_earth.png" },
+  { sentence: "influenzaにはかかりたくないです。", target: "influenza", katakana: "インフルエンザ", level: "中級", image: "" },
+  { sentence: "バーでwhiskyを<ruby>飲<rt>の</rt></ruby>みました。", target: "whisky", katakana: "ウイスキー", level: "上級", image: "images/drink/drink_whisky.png" },
+  { sentence: "<ruby>会社<rt>かいしゃ</rt></ruby>のwebsiteを<ruby>確認<rt>かくにん</rt></ruby>してください。", target: "website", katakana: "ウェブサイト", level: "中級", image: "images/tool/website_normal.png" },
+  { sentence: "vodkaはロシアのお<ruby>酒<rt>さけ</rt></ruby>です。", target: "vodka", katakana: "ウォッカ", level: "上級", image: "images/drink/drink_vodka.png" },
+  { sentence: "escalatorでは<ruby>走<rt>はし</rt></ruby>ってはいけません。", target: "escalator", katakana: "エスカレーター", level: "初級", image: "images/tool/escalator_none.png" },
+  { sentence: "<ruby>何<rt>なに</rt></ruby>かepisodeはありますか。", target: "episode", katakana: "エピソード", level: "初級", image: "" },
+  { sentence: "<ruby>将来<rt>しょうらい</rt></ruby>、ITengineerになりたいです。", target: "engineer", katakana: "エンジニア", level: "中級", image: "images/person/ITengineer.png" },
+  { sentence: "<ruby>車<rt>くるま</rt></ruby>のengineをきってください。", target: "engine", katakana: "エンジン", level: "中級", image: "images/tool/engine_car.png" },
+  { sentence: "<ruby>東京<rt>とうきょう</rt></ruby>の<ruby>丸<rt>まる</rt></ruby>の<ruby>内<rt>うち</rt></ruby>はoffice<ruby>街<rt>がい</rt></ruby>です。", target: "office", katakana: "オフィス", level: "中級", image: "" },
+  { sentence: "Olympicsは４<ruby>年<rt>ねん</rt></ruby>に１<ruby>度<rt>ど</rt></ruby>、<ruby>開催<rt>かいさい</rt></ruby>されます。", target: "Olympics", katakana: "オリンピック", level: "中級", image: "images/concept/olympics_title.png" },
+  { sentence: "ovenでアップルパイを<ruby>焼<rt>や</rt></ruby>きました。", target: "oven", katakana: "オーブン", level: "中級", image: "images/tool/oven_renji.png" },
+  { sentence: "<ruby>車<rt>くるま</rt></ruby>にgasolineを<ruby>入<rt>い</rt></ruby>れました。", target: "gasoline", katakana: "ガソリン", level: "中級", image: "images/person/gas_station_kyuuyu.png" },
+  { sentence: "<ruby>夜<rt>よる</rt></ruby>はcurtainを<ruby>閉<rt>し</rt></ruby>めます。", target: "curtain", katakana: "カーテン", level: "中級", image: "images/furniture/curtain_pink.png" },
+  { sentence: "クレジットcardで<ruby>払<rt>はら</rt></ruby>います。", target: "card", katakana: "カード", level: "中級", image: "images/object/creditcard_nonumber_blue.png" },
+  { sentence: "ジュースをこぼしてcarpetをよごしてしまった。", target: "carpet", katakana: "カーペット", level: "上級", image: "images/furniture/kagu_carpet.png" },
+  { sentence: "バーでcocktailを<ruby>飲<rt>の</rt></ruby>みました。", target: "cocktail", katakana: "カクテル", level: "中級", image: "images/drink/drink_cocktail00.png" },
+  { sentence: "<ruby>友達<rt>ともだち</rt></ruby>からコーヒーcupをもらいました。", target: "cup", katakana: "カップ", level: "初級", image: "images/tool/pair_cup.png" },
+  { sentence: "デジタルcameraが<ruby>欲<rt>ほ</rt></ruby>しいです。", target: "camera", katakana: "カメラ", level: "初級", image: "images/tool/digital_camera.png" },
+  { sentence: "この<ruby>花<rt>か</rt></ruby>びんはglasでできています。", target: "glas", katakana: "ガラス", level: "初級", image: "" },
+  { sentence: "<ruby>来年<rt>らいねん</rt></ruby>のcalendarを<ruby>買<rt>か</rt></ruby>いました。", target: "calendar", katakana: "カレンダー", level: "初級", image: "images/object/calender_kabekake.png" },
+  { sentence: "<ruby>昨日<rt>きのう</rt></ruby>の<ruby>夕食<rt>ゆうしょく</rt></ruby>はcurryライスでした。", target: "curry", katakana: "カレー", level: "初級", image: "images/food/food_retoruto_curry_rice.png" },
+  { sentence: "guiterが<ruby>弾<rt>ひ</rt></ruby>けるようになりたいです。", target: "guiter", katakana: "ギター", level: "初級", image: "images/tool/music_guitar_stand_guitar.png" },
+  { sentence: "kickボクシングをやってみたいです。", target: "kick", katakana: "キック", level: "中級", image: "images/sports/kick_boxing_man.png" },
+  { sentence: "kitchenは<ruby>日本語<rt>にほんご</rt></ruby>で<ruby>台所<rt>だいどころ</rt></ruby>です。", target: "kitchen", katakana: "キッチン", level: "上級", image: "images/place/system_kitchen.png" },
+  { sentence: "このチームのcaptainは<ruby>誰<rt>だれ</rt></ruby>ですか。", target: "captain", katakana: "キャプテン", level: "上級", image: "" },
+  { sentence: "けがをしたので、<ruby>旅行<rt>りょこう</rt></ruby>の<ruby>予約<rt>よやく</rt></ruby>をcancelしました。", target: "cancel", katakana: "キャンセル", level: "中級", image: "" },
+  { sentence: "keyboardにコーヒーをこぼしてしまいました。", target: "keyboard", katakana: "キーボード", level: "中級", image: "images/tool/keyboard_typing.png" },
+  { sentence: "バスでclassメイトに<ruby>会<rt>あ</rt></ruby>いました。", target: "class", katakana: "クラス", level: "初級", image: "" },
+  { sentence: "<ruby>中学生<rt>ちゅうがくせい</rt></ruby>のとき、バドミントンclubでした。", target: "club", katakana: "クラブ", level: "中級", image: "images/sports/sports_badminton_woman.png" },
+  { sentence: "Christmasケーキを<ruby>買<rt>か</rt></ruby>いました。", target: "Christmas", katakana: "クリスマス", level: "中級", image: "images/food/sweets/christmas_cake.png" },
+  { sentence: "クリスマスcakeを<ruby>買<rt>か</rt></ruby>いました。", target: "cake", katakana: "ケーキ", level: "初級", image: "images/food/sweets/christmas_cake.png" },
+  { sentence: "オンラインgameでいろいろな<ruby>国<rt>くに</rt></ruby>の<ruby>人<rt>ひと</rt></ruby>とチャットします。", target: "game", katakana: "ゲーム", level: "初級", image: "images/person/onlinegame.png" },
+  { sentence: "オムライスにはketchupをかけます。", target: "ketchup", katakana: "ケチャップ", level: "上級", image: "images/food/cooking_ketchp_kakeru.png" },
+  { sentence: "<ruby>彼<rt>かれ</rt></ruby>はcommunication<ruby>能力<rt>のうりょく</rt></ruby>が<ruby>高<rt>たか</rt></ruby>いです。", target: "communication", katakana: "コミュニケーション", level: "上級", image: "" },
+  { sentence: "<ruby>今日<rt>きょう</rt></ruby>は<ruby>寒<rt>さむ</rt></ruby>いのでcoatを<ruby>着<rt>き</rt></ruby>ます。", target: "coat", katakana: "コート", level: "初級", image: "images/clothes/coat.png" },
+  { sentence: "<ruby>毎朝<rt>まいあさ</rt></ruby>、coffeeを<ruby>飲<rt>の</rt></ruby>みます。", target: "coffee", katakana: "コーヒー", level: "初級", image: "images/drink/coffee01_blend.png" },
+  { sentence: "colaが<ruby>好<rt>す</rt></ruby>きです。", target: "cola", katakana: "コーラ", level: "中級", image: "images/drink/drink_cola_petbottle.png" },
+  { sentence: "<ruby>父<rt>ちち</rt></ruby>の<ruby>趣味<rt>しゅみ</rt></ruby>はgolfです。", target: "golf", katakana: "ゴルフ", level: "初級", image: "images/sports/golf_jou_man.png" },
+  { sentence: "computerサイエンスは<ruby>日本語<rt>にほんご</rt></ruby>で<ruby>計算機<rt>けいさんき</rt></ruby><ruby>科<rt>かがく</rt></ruby><ruby>学<rt>い</rt></ruby>と言います。", target: "computer", katakana: "コンピューター", level: "中級", image: "images/computer_mukashi_.png" },
+  { sentence: "スピーチcontestsに<ruby>出<rt>で</rt></ruby>ます。", target: "contests", katakana: "コンテスト", level: "上級", image: "images/person/speech_school_girl.png" },
+  { sentence: "<ruby>昨日<rt>きのう</rt></ruby>、<ruby>公園<rt>こうえん</rt></ruby>で<ruby>友達<rt>ともだち</rt></ruby>とsoccerをしました。", target: "soccer", katakana: "サッカー", level: "初級", image: "images/sports/sports_soccer_man_asia.png" },
+  { sentence: "<ruby>定食<rt>ていしょく</rt></ruby>にはミニsaladがつきます。", target: "salad", katakana: "サラダ", level: "初級", image: "images/food/food_vegetable_sald.png" },
+  { sentence: "お<ruby>昼<rt>ひる</rt></ruby>ご<ruby>飯<rt>はん</rt></ruby>にsandwichを<ruby>食<rt>た</rt></ruby>べました。", target: "sandwich", katakana: "サンドイッチ", level: "初級", image: "images/food/food_sandwitch.png" },
+  { sentence: "jazzを<ruby>聞<rt>き</rt></ruby>くのが<ruby>好<rt>す</rt></ruby>きです。", target: "jazz", katakana: "ジャズ", level: "上級", image: "images/object/music_alto_saxophone.png" },
+  { sentence: "<ruby>暑<rt>あつ</rt></ruby>いのでjacketを<ruby>脱<rt>ぬ</rt></ruby>ぎました。", target: "jacket", katakana: "ジャケット", level: "中級", image: "images/clothes/jacket.png" },
+  { sentence: "shirtを<ruby>洗濯<rt>せんたく</rt></ruby>します。", target: "shirt", katakana: "シャツ", level: "初級", image: "images/clothes/fashion_shirt3_skyblue.png" },
+  { sentence: "イチゴjamが<ruby>好<rt>す</rt></ruby>きです。", target: "jam", katakana: "ジャム", level: "中級", image: "images/food/jam01_strawberry.png" },
+  { sentence: "<ruby>汗<rt>あせ</rt></ruby>をかいたのでshowerをあびました。", target: "shower", katakana: "シャワー", level: "初級", image: "images/tool/ryouri_metabo_furo_68.png" },
+  { sentence: "shampooで<ruby>髪<rt>かみ</rt></ruby>を<ruby>洗<rt>あら</rt></ruby>います。", target: "shampoo", katakana: "シャンプー", level: "中級", image: "images/object/ofuro_shampoo.png" },
+  { sentence: "オレンジjuiceを<ruby>買<rt>か</rt></ruby>ってきてください。", target: "juice", katakana: "ジュース", level: "初級", image: "images/drink/juice_orange.png" },
+  { sentence: "<ruby>毎朝<rt>まいあさ</rt></ruby>、joggingをします。", target: "jogging", katakana: "ジョギング", level: "初級", image: "images/sports/sport_jogging_woman_cap.png" },
+  { sentence: "<ruby>今日<rt>きょう</rt></ruby>はバーでginを<ruby>飲<rt>の</rt></ruby>みます。", target: "gin", katakana: "ジン", level: "上級", image: "images/drink/drink_gin.png" },
+  { sentence: "switchを<ruby>押<rt>お</rt></ruby>して<ruby>電気<rt>でんき</rt></ruby>をつけてください。", target: "switch", katakana: "スイッチ", level: "初級", image: "images/object/switch_on.png" },
+  { sentence: "<ruby>会社<rt>かいしゃ</rt></ruby>に<ruby>行<rt>い</rt></ruby>くときははsuitを<ruby>着<rt>き</rt></ruby>ます。", target: "suit", katakana: "スーツ", level: "上級", image: "images/clothes/suit.png" },
+  { sentence: "<ruby>昨日<rt>きのう</rt></ruby>、デパートでskirtを<ruby>買<rt>か</rt></ruby>った。", target: "skirt", katakana: "スカート", level: "初級", image: "images/clothes/fashion_skirt2_pink.png" },
+  { sentence: "<ruby>素敵<rt>すてき</rt></ruby>なscarfが<ruby>欲<rt>ほ</rt></ruby>しいです。", target: "scarf", katakana: "スカーフ", level: "初級", image: "images/clothes/fashion_scarf.png" },
+  { sentence: "カナダでskiをしました。", target: "ski", katakana: "スキー", level: "初級", image: "images/sports/jiko_snow_ski.png" },
+  { sentence: "scannerで<ruby>作文<rt>さくぶん</rt></ruby>をスキャンしました。", target: "scanner", katakana: "スキャナー", level: "上級", image: "images/tool/kaden_scanner.png" },
+  { sentence: "まだstartしたばかりだ。", target: "start", katakana: "スタート", level: "初級", image: "" },
+  { sentence: "アルバイトのお<ruby>給料<rt>きゅうりょう</rt></ruby>が<ruby>出<rt>で</rt></ruby>たら、sneakerを<ruby>買<rt>か</rt></ruby>いたいです。", target: "sneaker", katakana: "スニーカー", level: "初級", image: "images/clothes/shoes_sneaker.png" },
+  { sentence: "<ruby>北海道<rt>ほっかいどう</rt></ruby>でsnowboardをしたいです。", target: "snowboard", katakana: "スノーボード", level: "中級", image: "images/sports/snowboard_man.png" },
+  { sentence: "「007」は<ruby>有名<rt>ゆうめい</rt></ruby>なspy<ruby>映画<rt>えいが</rt></ruby>です。", target: "spy", katakana: "スパイ", level: "上級", image: "images/person/job_spy.png" },
+  { sentence: "お<ruby>昼<rt>ひる</rt></ruby>にspaghettiを<ruby>食<rt>た</rt></ruby>べました。", target: "spaghetti", katakana: "スパゲッティ", level: "中級", image: "images/food/food_spaghetti_bolognese_meatsauce.png" },
+  { sentence: "speakerから<ruby>歌声<rt>うたごえ</rt></ruby>が<ruby>流<rt>なが</rt></ruby>れてきました。", target: "speaker", katakana: "スピーカー", level: "中級", image: "images/tool/audio_craft_speaker.png" },
+  { sentence: "speechコンテストに<ruby>出<rt>で</rt></ruby>ます。", target: "speech", katakana: "スピーチ", level: "中級", image: "images/person/speech_school_girl.png" },
+  { sentence: "speed<ruby>違反<rt>いはん</rt></ruby>で<ruby>警察<rt>けいさつ</rt></ruby>に<ruby>捕<rt>つか</rt></ruby>まってしまった。", target: "speed", katakana: "スピード", level: "中級", image: "images/concept/yajirushi_fast_.png" },
+  { sentence: "スープはspoonで<ruby>飲<rt>の</rt></ruby>みます。", target: "spoon", katakana: "スプーン", level: "初級", image: "images/tool/syokki_spoon3.png" },
+  { sentence: "slipperに<ruby>履<rt>は</rt></ruby>き<ruby>替<rt>か</rt></ruby>えてください。", target: "slipper", katakana: "スリッパ", level: "上級", image: "images/clothes/shoes_slipper.png" },
+  { sentence: "コーンsoupが<ruby>飲<rt>の</rt></ruby>みたいです。", target: "soup", katakana: "スープ", level: "初級", image: "images/food/soup_corn.png" },
+  { sentence: "<ruby>寒<rt>さむ</rt></ruby>かったのでsweaterを<ruby>着<rt>き</rt></ruby>ました。", target: "sweater", katakana: "セーター", level: "中級", image: "images/clothes/sweater_teami.png" },
+  { sentence: "<ruby>朝食<rt>ちょうしょく</rt></ruby>に<ruby>目玉焼<rt>めだまや</rt></ruby>きとsausageを<ruby>食<rt>た</rt></ruby>べました。", target: "sausage", katakana: "ソーセージ", level: "中級", image: "images/food/kunsei_souseiji.png" },
+  { sentence: "sofaに<ruby>座<rt>すわ</rt></ruby>ってテレビを<ruby>見<rt>み</rt></ruby>ます。", target: "sofa", katakana: "ソファ", level: "中級", image: "images/furniture/kagu_sofa.png" },
+  { sentence: "パソコンに<ruby>新<rt>あたら</rt></ruby>しいsoftwareをインストールしました。", target: "software", katakana: "ソフトウェア", level: "中級", image: "" },
+  { sentence: "<ruby>車<rt>くるま</rt></ruby>のtireがパンクしてしまいました。", target: "tire", katakana: "タイヤ", level: "初級", image: "images/vehicle/car_tire_wheel2.png" },
+  { sentence: "プリンターを<ruby>使<rt>つか</rt></ruby>うためにドライバーをdownloadしました。", target: "download", katakana: "ダウンロード", level: "上級", image: "" },
+  { sentence: "towelで<ruby>汗<rt>あせ</rt></ruby>をふきます。", target: "towel", katakana: "タオル", level: "初級", image: "images/tool/towel_kake.png" },
+  { sentence: "<ruby>駅<rt>えき</rt></ruby>からtaxiで<ruby>来<rt>き</rt></ruby>ました。", target: "taxi", katakana: "タクシー", level: "初級", image: "images/vehicle/car_taxi2.png" },
+  { sentence: "<ruby>昨日<rt>きのう</rt></ruby>、<ruby>東京<rt>とうきょう</rt></ruby>tourにのぼりました。", target: "tour", katakana: "タワー", level: "初級", image: "images/place/landmark_tower_tokyo.png" },
+  { sentence: "cheeseが<ruby>好<rt>す</rt></ruby>きです。", target: "cheese", katakana: "チーズ", level: "初級", image: "images/food/food_cheese_emmental.png" },
+  { sentence: "<ruby>好<rt>す</rt></ruby>きなサッカーteamはどこですか。", target: "team", katakana: "チーム", level: "中級", image: "" },
+  { sentence: "映画のticketを買いました。", target: "ticket", katakana: "チケット", level: "初級", image: "images/object/ticket_green.png" },
+  { sentence: "Aさんとはchatでやり<ruby>取<rt>と</rt></ruby>りをしています。", target: "chat", katakana: "チャット", level: "中級", image: "" },
+  { sentence: "chanceの<ruby>神様<rt>かみさま</rt></ruby>は<ruby>前髪<rt>まえがみ</rt></ruby>しかないそうです。", target: "chance", katakana: "チャンス", level: "中級", image: "" },
+  { sentence: "chocolateが<ruby>好<rt>す</rt></ruby>きです。", target: "chocolate", katakana: "チョコレート", level: "初級", image: "images/food/sweets/sweets_chocolate_dark.png" },
+  { sentence: "tableに<ruby>花<rt>か</rt></ruby>びんが<ruby>置<rt>お</rt></ruby>いてあります。", target: "table", katakana: "テーブル", level: "初級", image: "images/furniture/table_naname_wood.png" },
+  { sentence: "このメーカーの<ruby>製品<rt>せいひん</rt></ruby>はdesignがいいですね。", target: "design", katakana: "デザイン", level: "上級", image: "" },
+  { sentence: "digitalカメラが<ruby>欲<rt>ほ</rt></ruby>しいです。", target: "digital", katakana: "デジタル", level: "中級", image: "images/tool/digital_camera.png" },
+  { sentence: "<ruby>毎<rt>まい</rt></ruby>週<ruby>日曜日<rt>にちようび</rt></ruby>にtennisをします。", target: "tennis", katakana: "テニス", level: "初級", image: "images/sports/sports_tennis_woman_asia.png" },
+  { sentence: "<ruby>毎朝<rt>まいあさ</rt></ruby>TVでニュースを<ruby>見<rt>み</rt></ruby>ます。", target: "TV", katakana: "テレビ", level: "初級", image: "images/furniture/tv_boy_news.png" },
+  { sentence: "テレビでnewsを<ruby>見<rt>み</rt></ruby>ます。", target: "news", katakana: "ニュース", level: "初級", image: "images/furniture/tv_boy_news.png" },
+  { sentence: "すみません、doorを<ruby>開<rt>あ</rt></ruby>けてください。", target: "door", katakana: "ドア", level: "初級", image: "images/tool/door_open.png" },
+  { sentence: "toiletはどこですか。", target: "toilet", katakana: "トイレ", level: "初級", image: "images/display/toilet_mark.png" },
+  { sentence: "truckの<ruby>運転<rt>うんてん</rt></ruby>は<ruby>難<rt>むずか</rt></ruby>しい。", target: "truck", katakana: "トラック", level: "中級", image: "images/vehicle/car_truck_green_number.png" },
+  { sentence: "<ruby>北海道<rt>ほっかいどう</rt></ruby>は<ruby>本州<rt>ほんしゅう</rt></ruby>と<ruby>青函<rt>せいかん</rt></ruby>tunnelでつながっています。", target: "tunnel", katakana: "トンネル", level: "中級", image: "images/place/tunnel.png" },
+  { sentence: "ステーキはknifeとフォークで<ruby>食<rt>た</rt></ruby>べます。", target: "knife", katakana: "ナイフ", level: "初級", image: "images/tool/ナイフ.png" },
+  { sentence: "<ruby>母<rt>はは</rt></ruby>に<ruby>真珠<rt>しんじゅ</rt></ruby>のnecklaceをもらいました。", target: "necklace", katakana: "ネックレス", level: "初級", image: "images/object/shinju_necklace.png" },
+  { sentence: "violinが<ruby>弾<rt>ひ</rt></ruby>けるようになりたいです。", target: "violin", katakana: "バイオリン", level: "中級", image: "images/tool/music_violin.png" },
+  { sentence: "お<ruby>金<rt>かね</rt></ruby>をためてbikeを<ruby>買<rt>か</rt></ruby>いたいです。", target: "bike", katakana: "バイク", level: "初級", image: "images/vehicle/bike_cowling.png" },
+  { sentence: "<ruby>飛行機<rt>ひこうき</rt></ruby>のpilotになりたいです。", target: "pilot", katakana: "パイロット", level: "中級", image: "images/person/job_pilot_man.png" },
+  { sentence: "<ruby>夜<rt>よる</rt></ruby>はpajamasを<ruby>着<rt>き</rt></ruby>て<ruby>寝<rt>ね</rt></ruby>ます。", target: "pajamas", katakana: "パジャマ", level: "初級", image: "images/clothes/pajama_pink.png" },
+  { sentence: "busで<ruby>学校<rt>がっこう</rt></ruby>へ<ruby>行<rt>い</rt></ruby>きます。", target: "bus", katakana: "バス", level: "初級", image: "images/vehicle/car_bus .png" },
+  { sentence: "<ruby>中学生<rt>ちゅうがくせい</rt></ruby>のとき、basketballをしていました。", target: "basketball", katakana: "バスケットボール", level: "初級", image: "images/sports/basketball_layup_woman.png" },
+  { sentence: "<ruby>海外<rt>かいがい</rt></ruby><ruby>旅行<rt>りょこう</rt></ruby>をするときにはpassportが<ruby>必要<rt>ひつよう</rt></ruby>です。", target: "passport", katakana: "パスポート", level: "初級", image: "images/tool/travel_passport2.png" },
+  { sentence: "passwordを<ruby>忘<rt>わす</rt></ruby>れたので、ログインできませんでした。", target: "password", katakana: "パスワード", level: "初級", image: "images/object/computer_password.png" },
+  { sentence: "パンにbutterをぬります。", target: "butter", katakana: "バター", level: "初級", image: "images/food/food_butter.png" },
+  { sentence: "<ruby>新<rt>あたら</rt></ruby>しいbagが<ruby>欲<rt>ほ</rt></ruby>しいです。", target: "bag", katakana: "バッグ", level: "初級", image: "images/object/bag2.png" },
+  { sentence: "<ruby>高校<rt>こうこう</rt></ruby><ruby>生<rt>せい</rt></ruby>のとき、badmintonクラブに<ruby>入<rt>はい</rt></ruby>っていました。", target: "badminton", katakana: "バドミントン", level: "初級", image: "images/sports/sports_badminton_woman.png" },
+  { sentence: "parachuteは<ruby>日本語<rt>にほんご</rt></ruby>で<ruby>落下傘<rt>らっかさん</rt></ruby>といいます。", target: "parachute", katakana: "パラシュート", level: "上級", image: "" },
+  { sentence: "テレビでvolleyballの<ruby>試合<rt>しあい</rt></ruby>を<ruby>見<rt>み</rt></ruby>ました。", target: "volleyball", katakana: "バレーボール", level: "初級", image: "images/sports/sports_volleyball_woman_recieve.png" },
+  { sentence: "<ruby>来年<rt>らいねん</rt></ruby>のHalloweenではどんな<ruby>仮装<rt>かそう</rt></ruby>をしようかな。", target: "Halloween", katakana: "ハロウィン", level: "初級", image: "images/event/halloween_mark_pumpkin.png" },
+  { sentence: "<ruby>車<rt>くるま</rt></ruby>のhandleをちゃんと<ruby>握<rt>にぎ</rt></ruby>ってください。", target: "handle", katakana: "ハンドル", level: "中級", image: "images/vehicle/car_handle.png" },
+  { sentence: "マクドナルドでhamburgerを<ruby>食<rt>た</rt></ruby>べました。", target: "hamburger", katakana: "ハンバーガー", level: "初級", image: "images/food/food_hamburger.png" },
+  { sentence: "<ruby>週末<rt>しゅうまつ</rt></ruby>は<ruby>友達<rt>ともだち</rt></ruby>の<ruby>家<rt>いえ</rt></ruby>でpartyです。", target: "party", katakana: "パーティ", level: "初級", image: "" },
+  { sentence: "<ruby>友達<rt>ともだち</rt></ruby>とbarbecueをするのが<ruby>好<rt>す</rt></ruby>きです。", target: "barbecue", katakana: "バーベキュー", level: "初級", image: "images/food/cooking_camp_bbq.png" },
+  { sentence: "<ruby>学校<rt>がっこう</rt></ruby>でbeerを<ruby>飲<rt>の</rt></ruby>んではいけません。", target: "beer", katakana: "ビール", level: "初級", image: "images/drink/beer_cup_bin.png" },
+  { sentence: "Vitaminが<ruby>不足<rt>ふそく</rt></ruby>すると<ruby>体<rt>からだ</rt></ruby>に<ruby>不調<rt>ふちょう</rt></ruby>がおきます。", target: "Vitamin", katakana: "ビタミン", level: "上級", image: "images/food/suppliment_vitamin.png" },
+  { sentence: "pizzaはイタリア<ruby>料理<rt>りょうり</rt></ruby>です。", target: "pizza", katakana: "ピザ", level: "中級", image: "images/food/food_pizza.png" },
+  { sentence: "<ruby>寒<rt>さむ</rt></ruby>いので、bootをはきます。", target: "boot", katakana: "ブーツ", level: "中級", image: "images/clothes/fashion_boot_short.png" },
+  { sentence: "ステーキはナイフとforkで<ruby>食<rt>た</rt></ruby>べます。", target: "fork", katakana: "フォーク", level: "中級", image: "images/tool/syokki_fork3.png" },
+  { sentence: "printerで<ruby>印刷<rt>いんさつ</rt></ruby>してください。", target: "printer", katakana: "プリンター", level: "初級", image: "images/object/kaden_printer.png" },
+  { sentence: "<ruby>急<rt>きゅう</rt></ruby>brakeは<ruby>危<rt>き</rt></ruby>険です。", target: "brake", katakana: "ブレーキ", level: "中級", image: "images/vehicle/car_kyuu_brake.png" },
+  { sentence: "<ruby>朝食<rt>ちょうしょく</rt></ruby>にbaconエッグを<ruby>食<rt>た</rt></ruby>べました。", target: "bacon", katakana: "ベーコン", level: "中級", image: "images/food/food_bacon_egg.png" },
+  { sentence: "<ruby>疲<rt>つか</rt></ruby>れてbedに<ruby>倒<rt>たお</rt></ruby>れ<ruby>込<rt>こ</rt></ruby>んだ。", target: "bed", katakana: "ベッド", level: "初級", image: "images/furniture/kagu_bed.png" },
+  { sentence: "<ruby>太<rt>ふと</rt></ruby>ってbeltがきつくなりました。", target: "belt", katakana: "ベルト", level: "中級", image: "images/clothes/fashion_belt.png" },
+  { sentence: "<ruby>歩<rt>ある</rt></ruby>き<ruby>疲<rt>つか</rt></ruby>れたので<ruby>公園<rt>こうえん</rt></ruby>のbenchで<ruby>休<rt>やす</rt></ruby>みました。", target: "bench", katakana: "ベンチ", level: "中級", image: "images/object/bench.png" },
+  { sentence: "<ruby>書類<rt>しょるい</rt></ruby>はボールpenで<ruby>書<rt>か</rt></ruby>いてください。", target: "pen", katakana: "ペン", level: "初級", image: "images/object/bunbougu_ballpen.png" },
+  { sentence: "fruitsは<ruby>日本語<rt>にほんご</rt></ruby>で「<ruby>果物<rt>くだもの</rt></ruby>」です。", target: "fruits", katakana: "フルーツ", level: "中級", image: "images/food/fruits/fruits_basket.png" },
+  { sentence: "<ruby>誕生日<rt>たんじょうび</rt></ruby>presentをもらいました。", target: "present", katakana: "プレゼント", level: "初級", image: "images/object/present_box.png" },
+  { sentence: "ホテルのチェックインはfrontで<ruby>行<rt>おこな</rt></ruby>います。", target: "front", katakana: "フロント", level: "中級", image: "" },
+  { sentence: "テニスのballは<ruby>黄色<rt>きいろ</rt></ruby>いです。", target: "ball", katakana: "ボール", level: "初級", image: "images/sports/sport_tennis_ball.png" },
+  { sentence: "<ruby>部屋<rt>へや</rt></ruby>にアニメのposterを<ruby>貼<rt>は</rt></ruby>っています。", target: "poster", katakana: "ポスター", level: "中級", image: "" },
+  { sentence: "シャツのbuttonがとれてしまいました。", target: "button", katakana: "ボタン", level: "初級", image: "images/object/fashion_buttons.png" },
+  { sentence: "アイスhockeyの<ruby>試合<rt>しあい</rt></ruby>を<ruby>見<rt>み</rt></ruby>ました。", target: "hockey", katakana: "ホッケー", level: "上級", image: "images/sports/sports_icehockey_man.png" },
+  { sentence: "potにお<ruby>湯<rt>ゆ</rt></ruby>を<ruby>入<rt>い</rt></ruby>れてください。", target: "pot", katakana: "ポット", level: "中級", image: "images/object/pot.png" },
+  { sentence: "potatoサラダが<ruby>好<rt>す</rt></ruby>きです。", target: "potato", katakana: "ポテト", level: "中級", image: "images/food/food_potato_sald.png" },
+  { sentence: "<ruby>来月<rt>らいげつ</rt></ruby><ruby>泊<rt>と</rt></ruby>まるhotelを<ruby>予約<rt>よやく</rt></ruby>しました。", target: "hotel", katakana: "ホテル", level: "初級", image: "images/building/building_hotel_small.png" },
+  { sentence: "ペットbottleの<ruby>水<rt>みず</rt></ruby>を<ruby>買<rt>か</rt></ruby>いました。", target: "bottle", katakana: "ボトル", level: "上級", image: "images/drink/bousai_water.png" },
+  { sentence: "パソコンのmouseが<ruby>壊<rt>こわ</rt></ruby>れてしまいました。", target: "mouse", katakana: "マウス", level: "中級", image: "images/object/computer_mouse_top_wireless.png" },
+  { sentence: "<ruby>今日<rt>きょう</rt></ruby>はきれいにmanicureがぬれました。", target: "manicure", katakana: "マニキュア", level: "上級", image: "images/object/makeup_manicure.png" },
+  { sentence: "<ruby>今日<rt>きょう</rt></ruby>は<ruby>寒<rt>さむ</rt></ruby>いのでmufflerをします。", target: "muffler", katakana: "マフラー", level: "初級", image: "images/clothes/fashion_muffler.png" },
+  { sentence: "サラダにmayonnaiseをかけます。", target: "mayonnaise", katakana: "マヨネーズ", level: "中級", image: "images/food/cooking_mayonnaise_kakeru.png" },
+  { sentence: "marathonは42.195㎞<ruby>走<rt>はし</rt></ruby>ります。", target: "marathon", katakana: "マラソン", level: "中級", image: "images/sports/sports_marathon_man.png" },
+  { sentence: "<ruby>車<rt>くるま</rt></ruby>のバックmirrorを<ruby>確認<rt>かくにん</rt></ruby>します。", target: "mirror", katakana: "ミラー", level: "中級", image: "" },
+  { sentence: "<ruby>千葉駅<rt>ちばえき</rt></ruby>からmonorailで<ruby>千葉<rt>ちば</rt></ruby><ruby>公園<rt>こうえん</rt></ruby>に<ruby>行<rt>い</rt></ruby>きました。", target: "monorail", katakana: "モノレール", level: "中級", image: "images/vehicle/train_monorail.png" },
+  { sentence: "パソコンのmonitorが<ruby>壊<rt>こわ</rt></ruby>れました。", target: "monitor", katakana: "モニター", level: "中級", image: "images/object/computer_monitor.png" },
+  { sentence: "<ruby>海<rt>うみ</rt></ruby>にyochtが<ruby>浮<rt>う</rt></ruby>かんでいます。", target: "yocht", katakana: "ヨット", level: "上級", image: "images/sports/norimono_yacht.png" },
+  { sentence: "<ruby>朝食<rt>ちょうしょく</rt></ruby>にパンとyogurtを<ruby>食<rt>た</rt></ruby>べました。", target: "yogurt", katakana: "ヨーグルト", level: "中級", image: "images/food/food_yogurt.png" },
+  { sentence: "パンかriceを<ruby>選<rt>えら</rt></ruby>ぶことができます。", target: "rice", katakana: "ライス", level: "初級", image: "images/food/rice_white.png" },
+  { sentence: "lighterでたばこに<ruby>火<rt>ひ</rt></ruby>をつけました。", target: "lighter", katakana: "ライター", level: "上級", image: "images/object/lighter_zippo.png" },
+  { sentence: "<ruby>高校<rt>こうこう</rt></ruby><ruby>生<rt>せい</rt></ruby>のとき、rugby<ruby>部<rt>ぶ</rt></ruby>でした。", target: "rugby", katakana: "ラグビー", level: "中級", image: "images/sports/sports_rugby.png" },
+  { sentence: "テニスのracketが<ruby>欲<rt>ほ</rt></ruby>しいです。", target: "racket", katakana: "ラケット", level: "中級", image: "images/object/sport_tennis_racket.png" },
+  { sentence: "radioから<ruby>好<rt>す</rt></ruby>きな<ruby>歌<rt>うた</rt></ruby>が<ruby>流<rt>なが</rt></ruby>れてきました。", target: "radio", katakana: "ラジオ", level: "初級", image: "images/object/radio2.png" },
+  { sentence: "rum<ruby>酒<rt>さけ</rt></ruby>はまだ<ruby>飲<rt>の</rt></ruby>んだことがありません。", target: "rum", katakana: "ラム", level: "上級", image: "images/drink/drink_rum.png" },
+  { sentence: "<ruby>今日<rt>きょう</rt></ruby>のlunchは<ruby>何<rt>なに</rt></ruby>を<ruby>食<rt>た</rt></ruby>べようかな。", target: "lunch", katakana: "ランチ", level: "初級", image: "images/food/food_okosama_lunch.png" },
+  { sentence: "<ruby>映画<rt>えいが</rt></ruby>『アラジン』のジーニーはlampの<ruby>精<rt>せい</rt></ruby>です。", target: "lamp", katakana: "ランプ", level: "上級", image: "images/object/lamp.png" },
+  { sentence: "そんなに<ruby>緊張<rt>きんちょう</rt></ruby>しないで、relaxして。", target: "relax", katakana: "リラックス", level: "上級", image: "" },
+  { sentence: "アルバイトのleaderになりました。", target: "leader", katakana: "リーダー", level: "初級", image: "images/person/leader_business_woman.png" },
+  { sentence: "<ruby>学校<rt>がっこう</rt></ruby>のruleは<ruby>守<rt>まも</rt></ruby>らなければなりません。", target: "rule", katakana: "ルール", level: "中級", image: "images/object/document_rule_book.png" },
+  { sentence: "<ruby>買<rt>か</rt></ruby>い<ruby>物<rt>もの</rt></ruby>をした<ruby>時<rt>とき</rt></ruby>にreceiptをもらいます。", target: "receipt", katakana: "レシート", level: "初級", image: "images/object/money_receipt.png" },
+  { sentence: "イタリアンrestaurantでアルバイトをしています。", target: "restaurant", katakana: "レストラン", level: "初級", image: "images/building/tatemono_restaurant.png" },
+  { sentence: "ホテルのlobbyで<ruby>待<rt>ま</rt></ruby>ち<ruby>合<rt>あ</rt></ruby>わせをしました。", target: "lobby", katakana: "ロビー", level: "上級", image: "" },
+  { sentence: "robot<ruby>三原則<rt>さんげんそく</rt></ruby>を<ruby>知<rt>し</rt></ruby>っていますか。", target: "robot", katakana: "ロボット", level: "中級", image: "images/object/omocha_robot.png" },
+  { sentence: "インフルエンザvaccineをうちました。", target: "vaccine", katakana: "ワクチン", level: "上級", image: "images/person/chusya_saiketsu_man.png" },
+  { sentence: "<ruby>赤<rt>あか</rt></ruby>wineが<ruby>好<rt>す</rt></ruby>きです。", target: "wine", katakana: "ワイン", level: "初級", image: "images/drink/wine_bottle_bordeaux.png" },
+  { sentence: "サッカーWorld Cupが<ruby>楽<rt>たの</rt></ruby>しみです。", target: "World Cup", katakana: "ワールドカップ", level: "中級", image: "images/sports/worldcup.png" }
+    ];
+    let activeQuiz = [];
+    let wrongQuestions = [];
+    let currentIndex = 0;
+    let score = 0;
+    window.onload = function() {
+      const levels = [...new Set(quizData.map(q => q.level))].filter(l => l !== '');
+      const select = document.getElementById('level-select');
+      select.innerHTML = '<option value="ALL">すべて</option>';      levels.forEach(lvl => {
+        const opt = document.createElement('option');
+        opt.value = lvl;
+        opt.textContent = lvl;
+        select.appendChild(opt);
+      });
+      updateMaxCount();
+    };
+    function getFilteredData() {
+      const selectedLvl = document.getElementById('level-select').value;
+      if (selectedLvl === 'ALL') return quizData;
+      return quizData.filter(q => q.level === selectedLvl);
+    }    function updateMaxCount() {
+      const filtered = getFilteredData();
+      document.getElementById('max-count').textContent = filtered.length;
+      const input = document.getElementById('count-input');
+      if (parseInt(input.value) > filtered.length) input.value = filtered.length;
+    }
+    function startQuiz() {
+      const filtered = getFilteredData();
+      const max = filtered.length;
+      if (max === 0) { alert('該当する問題がありません。'); return; }
+      let count = parseInt(document.getElementById('count-input').value);
+      if (isNaN(count) || count < 1) count = 1;      if (count > max) {
+        alert('選択された問題数が上限を超えています。上限の ' + max + ' 問で開始します。');
+        count = max;
+      }
+      const shuffled = [...filtered].sort(() => Math.random() - 0.5).slice(0, count);
+      beginSession(shuffled);
+    }
+    function retryWrongQuestions() {
+      if (wrongQuestions.length === 0) return;
+      const shuffledWrong = [...wrongQuestions].sort(() => Math.random() - 0.5);
+      beginSession(shuffledWrong);
+    }    function beginSession(questions) {
+      activeQuiz = questions;
+      wrongQuestions = [];
+      currentIndex = 0;
+      score = 0;
+      document.getElementById('setup-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.add('hidden');
+      document.getElementById('quiz-screen').classList.remove('hidden');
+      showQuestion();
+    }
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }    function highlightTarget(htmlStr, target) {
+      if (!target) return htmlStr;
+      const re = new RegExp('(?![^<]*>)' + escapeRegExp(target));
+      return htmlStr.replace(re, `<span class="highlight">${target}</span>`);
+    }
+    function showQuestion() {
+      const q = activeQuiz[currentIndex];
+      document.getElementById('quiz-progress').textContent = `第 ${currentIndex + 1} 問 / 全 ${activeQuiz.length} 問`;
+      const imgArea = document.getElementById('quiz-image-area');
+      if (q.image) {
+        const normalizedSrc = q.image.replace(/\\\\/g, '/');
+        imgArea.innerHTML = `<img src="${normalizedSrc}" alt="問題の図" class="quiz-img" onerror="this.style.display='none'">`;
+      } else { imgArea.innerHTML = ''; }      document.getElementById('quiz-sentence').innerHTML = highlightTarget(q.sentence, q.target);
+      const input = document.getElementById('user-answer');
+      input.value = ''; input.disabled = false; input.focus();
+      document.getElementById('feedback-area').innerHTML = '';
+      const btn = document.getElementById('submit-btn');
+      btn.textContent = '回答する'; btn.onclick = checkAnswer;
+    }
+    function checkAnswer() {
+      const input = document.getElementById('user-answer');
+      const userAns = input.value.trim();
+      if (!userAns) return;
+      const q = activeQuiz[currentIndex];
+      const isCorrect = userAns === q.katakana;      input.disabled = true;
+      const feedback = document.getElementById('feedback-area');
+      if (isCorrect) {
+        score++;
+        feedback.innerHTML = '<div class="result-message correct">正解！</div>';
+      } else {
+        wrongQuestions.push(q);
+        feedback.innerHTML = `<div class="result-message incorrect">不正解...</div><div class="correct-ans">正解: <strong>${q.katakana}</strong></div>`;
+      }
+      const btn = document.getElementById('submit-btn');
+      btn.textContent = '次へ'; btn.onclick = nextQuestion;
+    }    function nextQuestion() {
+      currentIndex++;
+      if (currentIndex < activeQuiz.length) { showQuestion(); } else { showResult(); }
+    }
+    function getEvaluationMessage(rate) {
+      if (rate === 100) return 'パーフェクト！素晴らしい成績です！';
+      if (rate >= 80) return 'とてもよくできました！この調子で続けましょう！';
+      if (rate >= 50) return 'あと一歩！間違えた問題を復習してさらに伸ばしましょう！';
+      return 'これからが本番！間違えた問題に挑戦して、もっとがんばろう！';
+    }    function showResult() {
+      document.getElementById('quiz-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.remove('hidden');
+      const rate = activeQuiz.length > 0 ? Math.round((score / activeQuiz.length) * 100) : 0;
+      const evalMsg = getEvaluationMessage(rate);
+      document.getElementById('score-display').innerHTML = `<div>全 <strong>${activeQuiz.length}</strong> 問中 <strong>${score}</strong> 問正解</div><div class="accuracy-text">正解率 ${rate}%</div><div class="eval-message">${evalMsg}</div>`;
+      const retryBtn = document.getElementById('retry-wrong-btn');
+      if (wrongQuestions.length > 0) {
+        document.getElementById('wrong-count').textContent = wrongQuestions.length;
+        retryBtn.classList.remove('hidden');
+      } else { retryBtn.classList.add('hidden'); }
+    }    function restart() {
+      document.getElementById('result-screen').classList.add('hidden');
+      document.getElementById('setup-screen').classList.remove('hidden');
+      updateMaxCount();
+    }
+  </script>
+</body>
+</html>
